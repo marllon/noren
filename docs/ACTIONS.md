@@ -1,6 +1,6 @@
 # Project actions
 
-A project can declare the commands you start and stop all the time (a dev server, a build watcher, a loop) in a file that lives with the project and is committed with it. Noren runs them in a named tab of the space.
+A project can declare the commands you start and stop all the time (a dev server, a build watcher, a loop), and the web pages you keep open beside them (a dashboard, a document, a chat), in a file that lives with the project and is committed with it. Noren runs them in a named tab of the space, and opens the pages in a browser pane of that tab.
 
 The file is `.noren/actions.json`, inside the default folder of the space.
 
@@ -17,25 +17,29 @@ The file is `.noren/actions.json`, inside the default folder of the space.
       "stopWaits": true,
       "tab": "loop"
     },
-    { "id": "dev", "label": "Dev server", "command": "pnpm dev", "tab": "dev", "main": true }
+    { "id": "dev", "label": "Dev server", "command": "pnpm dev", "tab": "dev", "main": true },
+    { "id": "app", "label": "App", "url": "http://localhost:5173/", "tab": "app" }
   ]
 }
 ```
 
-| Field       | Required | Meaning                                                                        |
-| ----------- | -------- | ------------------------------------------------------------------------------ |
-| `actions`   | yes      | List of actions. It may be empty.                                              |
-| `id`        | yes      | Identifier of the action. Unique in the file.                                  |
-| `label`     | yes      | Name shown on the button.                                                      |
-| `command`   | yes      | Command line typed into the tab, followed by Enter.                            |
-| `stop`      | no       | Command line that stops the action. Without it, stopping ends the tab's shell. |
-| `stopWaits` | no       | `true` leaves the shell of the tab to end on its own after `stop` (see below). |
-| `tab`       | yes      | Name of the tab the action runs in.                                            |
-| `main`      | no       | `true` marks the action the one-line block of the space runs (see below).      |
+| Field       | Required  | Meaning                                                                        |
+| ----------- | --------- | ------------------------------------------------------------------------------ |
+| `actions`   | yes       | List of actions. It may be empty.                                              |
+| `id`        | yes       | Identifier of the action. Unique in the file.                                  |
+| `label`     | yes       | Name shown on the button.                                                      |
+| `command`   | see below | Command line typed into the tab, followed by Enter.                            |
+| `url`       | see below | Web page opened in a browser pane of the tab, instead of a command.            |
+| `stop`      | no        | Command line that stops the action. Without it, stopping ends the tab's shell. |
+| `stopWaits` | no        | `true` leaves the shell of the tab to end on its own after `stop` (see below). |
+| `tab`       | yes       | Name of the tab the action runs in.                                            |
+| `main`      | no        | `true` marks the action the one-line block of the space runs (see below).      |
+
+Every action has a `command` or a `url`, never both. A `url` must be an address the browser pane may show: `http://` or `https://`, `localhost` and numeric addresses included, but no `file:` address and no host that ends in `.localhost` (see [The browser pane](ARCHITECTURE.md#the-browser-pane)). `stop` and `stopWaits` are only for an action with a `command`.
 
 Every text field must be a non-empty string (surrounding spaces are trimmed); `main` and `stopWaits` must be `true` or `false`. Unknown fields are ignored.
 
-A file that is not valid JSON, misses a field, has a field of the wrong type or repeats an `id` is refused as a whole. Noren reports why (for example `actions[1].tab: tab must be a string`, or `Duplicate action id "dev"`) and runs nothing from it.
+A file that is not valid JSON, misses a field, has a field of the wrong type, gives an action both a `command` and a `url` (or neither), has an address the browser pane refuses, or repeats an `id` is refused as a whole. Noren reports why (for example `actions[1].tab: tab must be a string`, `actions[2].url: only http and https links can be opened`, or `Duplicate action id "dev"`) and runs nothing from it.
 
 ## What the actions do
 
@@ -43,6 +47,16 @@ A file that is not valid JSON, misses a field, has a field of the wrong type or 
 - **Stop** with a `stop` command runs that command in a short process with no tab, in the default folder of the space; when it ends with code 0, the session of the pane of the action ends too. If it fails, the session stays and Noren shows why. Without `stop`, it ends the session of the pane. The other panes of the tab are left alone.
 - **Stop now** ends the session of the pane of the action at once, without running the `stop` command. It is what a click on a _stopping_ action offers (see below).
 - **Status** is _running_ while the pane of the action exists and its session is alive, _stopping_ while it is alive and the action waits for it to end (see below), and _idle_ otherwise. It follows the pane, not the tab: closing the pane, or its session ending, makes the action idle even when the tab stays open with other panes. A pane made by splitting another does not take its action or its name.
+
+### An action that opens a page
+
+An action with a `url` types nothing and runs nothing on this computer: it opens its page in a browser pane, the same pane a Ctrl+click on an address in the output opens.
+
+- **Run** shows the browser pane of the action when it is open. Otherwise it opens the page in a new browser pane beside the focused pane of the tab named by `tab`, or, when that tab does not exist, every session in it has ended or it holds as many panes as a tab may, in a new tab of that name whose only pane is the browser pane. The pane is named after the `label`, like the pane of a command.
+- **Status** is _running_ while the browser pane of the action exists and _idle_ otherwise; a page action is never _stopping_. The browser pane of the action is the one **Run** opened, else a browser pane of any space whose address is the `url` of the action. That is how it is found again after a restart; a page reached by following links in the pane keeps the address it was opened at, as the address bar does.
+- **Stop** (and **Stop now**) closes the browser pane of the action. A tab left with no pane closes with it; the other panes of the tab stay.
+- **First run.** Opening a page never asks first: it runs no command, as a Ctrl+click on an address does not.
+- The page lives in the web view of the app, not in your browser: its sign-ins and cookies are those of the app, apart from your browser's, and pop-ups and downloads are refused. A file on disk cannot be opened this way; serve it from this computer instead (for example `python -m http.server 8787 --bind 127.0.0.1` in its folder, then `http://127.0.0.1:8787/page.html`).
 
 ### The pane of an action
 
@@ -83,6 +97,6 @@ The pane that Noren opens for an action is named after the action: its `label` i
 
 ## Rules
 
-- Noren never runs a command that is not written in the file. The `command` and `stop` strings are the only things an action can execute; nothing is built from other input (a link, a pasted text, an AI suggestion).
+- Noren never runs a command that is not written in the file. The `command` and `stop` strings are the only things an action can execute; nothing is built from other input (a link, a pasted text, an AI suggestion). A `url` is only ever opened in a browser pane, which has no access to the app or to the computer.
 - Commands run with the permissions of your user, as if you had typed them. Read the file before trusting a project, as you would a script.
 - Noren never edits the file.

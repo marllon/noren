@@ -180,6 +180,12 @@ export type Action =
       sessionId?: Id;
       /** The key of the live entry the tab is opened from (`Item.liveKey`); blank is ignored. */
       liveKey?: string;
+      /**
+       * Makes the pane of the new tab a browser pane showing this page (`createBrowserPane`), with no
+       * shell. An address `browserUrlProblem` refuses, or one given together with `sessionId`,
+       * changes nothing.
+       */
+      url?: string;
     }
   | { type: "item/close"; itemId: Id }
   /**

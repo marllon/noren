@@ -54,6 +54,17 @@ describe("action consent", () => {
     expect(consentText(loop)).toBe("loop\nloop parar");
   });
 
+  it("never asks for an action that opens a page, which runs no command", () => {
+    const docs: ProjectAction = {
+      id: "docs",
+      label: "Docs",
+      url: "https://example.com/docs",
+      tab: "Docs",
+    };
+    expect(isConfirmed(parseConsent(null), "s1", docs)).toBe(true);
+    expect(consentText(docs)).toBe("https://example.com/docs");
+  });
+
   it("falls back to no consent for broken text and drops entries of the wrong type", () => {
     expect(parseConsent("{")).toEqual({});
     expect(parseConsent("[1]")).toEqual({});

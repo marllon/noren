@@ -1140,9 +1140,16 @@ function createItem(
   const sessionId = present(action.sessionId);
   // A session belongs to one pane: ending it would end the shell of the other one too.
   if (sessionId !== undefined && liveSessionIds(ws).has(sessionId)) return ws;
+  const { url } = action;
+  if (url !== undefined) {
+    // A browser pane holds no shell, and its address has to be one it may show.
+    if (sessionId !== undefined) return ws;
+    if (typeof url !== "string" || browserUrlProblem(url) !== undefined) return ws;
+  }
   const nextId = idPool(ws, ctx);
   const itemId = nextId();
-  const pane = createPane(nextId(), profileId, cwd);
+  const pane =
+    url === undefined ? createPane(nextId(), profileId, cwd) : createBrowserPane(nextId(), url);
   const made = createTab(
     itemId,
     sessionId === undefined ? pane : { ...pane, sessionId },

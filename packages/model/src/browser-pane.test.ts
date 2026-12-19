@@ -359,3 +359,46 @@ describe("the reducer with a browser pane in the workspace", () => {
     expect(layoutPanes(firstItem(next).layout).map((p) => p.id)).toEqual([terminalId]);
   });
 });
+
+describe("a new tab made of a browser pane", () => {
+  const base = () => createDefaultWorkspace({ newId: createSequentialIds("d") });
+  const spaceId = (ws: Workspace) => ws.spaces[0]?.id ?? "";
+  const itemIds = (ws: Workspace) => Object.keys(ws.spaces[0]?.items ?? {});
+
+  it("opens a tab whose only pane is a browser pane on the page, with no shell, and shows it", () => {
+    const ws = base();
+    const next = applyChecked(ws, { type: "item/create", spaceId: spaceId(ws), url: URL });
+    const [created] = itemIds(next).filter((id) => !itemIds(ws).includes(id));
+    const item = next.spaces[0]?.items[created ?? ""];
+    if (!item) throw new Error("no tab was made");
+    const panes = layoutPanes(item.layout);
+    expect(panes).toHaveLength(1);
+    expect(panes[0]?.type).toBe("browser");
+    expect(panes[0]?.url).toBe(URL);
+    expect(panes[0]?.sessionId).toBeUndefined();
+    expect(panes[0]?.cwd).toBeUndefined();
+    expect(item.focusedPaneId).toBe(panes[0]?.id);
+    expect(next.spaces[0]?.activeItemId).toBe(item.id);
+  });
+
+  it.each(["file:///C:/x", "javascript:alert(1)", "http://tauri.localhost/", "", "https://"])(
+    "changes nothing for an address the pane may not show (%j)",
+    (url) => {
+      const ws = base();
+      expect(
+        reduce(ws, { type: "item/create", spaceId: spaceId(ws), url }, testContext().ctx),
+      ).toBe(ws);
+    },
+  );
+
+  it("changes nothing for an address together with a session", () => {
+    const ws = base();
+    const action = {
+      type: "item/create",
+      spaceId: spaceId(ws),
+      url: URL,
+      sessionId: "99",
+    } as const;
+    expect(reduce(ws, action, testContext().ctx)).toBe(ws);
+  });
+});

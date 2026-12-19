@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Action, ProjectAction, Workspace } from "./index";
-import { FakeBackend, createDefaultWorkspace, createProjectActions, reduce } from "./index";
+import {
+  DEFAULT_MAX_PANES,
+  FakeBackend,
+  createDefaultWorkspace,
+  createProjectActions,
+  reduce,
+} from "./index";
 import { layoutPanes } from "./sessions";
 import { testContext } from "./test-helpers";
 import type { LayoutNode } from "./types";
@@ -55,12 +61,15 @@ function setup(failStop?: Error) {
         : layout
       : { ...layout, children: layout.children.map((c) => withSession(c, paneId, sessionId)) };
 
-  /** Gives a session to every pane that has none, as the terminal views do when they mount. */
+  /**
+   * Gives a session to every terminal pane that has none, as the terminal views do when they
+   * mount. A browser pane never gets one.
+   */
   async function mount(): Promise<void> {
     for (const space of ws.spaces) {
       for (const item of Object.values(space.items)) {
         for (const pane of layoutPanes(item.layout)) {
-          if (pane.sessionId !== undefined) continue;
+          if (pane.sessionId !== undefined || pane.type !== "terminal") continue;
           const id = await backend.createSession({
             cols: 80,
             rows: 24,
@@ -573,7 +582,7 @@ describe("project actions: the pane of the action", () => {
     const t = await running(loop);
     const own = must(panesIn(t, "loop")[0]);
     const fresh = await split(t, "loop");
-    typed(t, "loop", fresh.id, noren.command);
+    typed(t, "loop", fresh.id, must(noren.command));
     expect(t.actions.status(t.spaceId, loop)).toBe("running");
     expect(t.actions.status(t.spaceId, noren)).toBe("running");
 
@@ -791,7 +800,12 @@ describe("project actions: the pane of the action", () => {
       await t.mount();
       const [first, second] = layoutPanes(must(t.space().items[item.id]).layout);
       const at = (paneId: string) =>
-        t.dispatch({ type: "pane/command-start", itemId: item.id, paneId, text: dev.command });
+        t.dispatch({
+          type: "pane/command-start",
+          itemId: item.id,
+          paneId,
+          text: must(dev.command),
+        });
 
       // The first pane is seen running it last, though the second one was running it before.
       at(must(second).id);
@@ -851,5 +865,161 @@ describe("project actions: status", () => {
     await run;
     t.dispatch({ type: "item/close", itemId: must(t.tabsTitled("dev")[0]).id });
     expect(t.actions.status(t.spaceId, dev)).toBe("idle");
+  });
+});
+
+describe("project actions: an action that opens a page (url)", () => {
+  const docs: ProjectAction = {
+    id: "docs",
+    label: "Docs",
+    url: "https://example.com/docs#top",
+    tab: "Docs",
+  };
+
+  it("opens the page in a new tab of its own: one browser pane, named, no shell, no command", async () => {
+    const t = setup();
+    await t.mount();
+    const sessionsBefore = t.backend.callsTo("createSession").length;
+
+    expect(await t.actions.run(t.spaceId, docs)).toBe("started");
+    await t.mount();
+    const [tab] = t.tabsTitled("Docs");
+    expect(tab?.titleLocked).toBe(true);
+    expect(t.space().activeItemId).toBe(tab?.id);
+    const panes = layoutPanes(must(tab).layout);
+    expect(panes.map((pane) => [pane.type, pane.url, pane.name, pane.sessionId])).toEqual([
+      ["browser", docs.url, "Docs", undefined],
+    ]);
+    expect(t.backend.callsTo("createSession")).toHaveLength(sessionsBefore);
+    expect(t.backend.callsTo("write")).toHaveLength(0);
+    expect(t.stops).toEqual([]);
+    expect(t.actions.status(t.spaceId, docs)).toBe("running");
+    expect(t.actions.tabOf(t.spaceId, docs)).toBe(tab?.id);
+  });
+
+  it("only shows its pane when it is already open", async () => {
+    const t = setup();
+    await t.mount();
+    await t.actions.run(t.spaceId, docs);
+    const other = must(Object.values(t.space().items).find((item) => item.title !== "Docs"));
+    t.dispatch({ type: "space/set-active-item", spaceId: t.spaceId, itemId: other.id });
+    const count = Object.keys(t.space().items).length;
+
+    expect(await t.actions.run(t.spaceId, docs)).toBe("focused");
+    expect(Object.keys(t.space().items)).toHaveLength(count);
+    expect(t.space().activeItemId).toBe(t.tabsTitled("Docs")[0]?.id);
+  });
+
+  it("stop closes its browser pane, and the tab with it; nothing runs and no session is killed", async () => {
+    const t = setup();
+    await t.mount();
+    await t.actions.run(t.spaceId, docs);
+
+    await t.actions.stop(t.spaceId, docs);
+    expect(t.tabsTitled("Docs")).toHaveLength(0);
+    expect(t.actions.status(t.spaceId, docs)).toBe("idle");
+    expect(t.stops).toEqual([]);
+    expect(t.backend.callsTo("kill")).toHaveLength(0);
+    // Stopping what is not open does nothing; a new run opens it again.
+    await t.actions.stopNow(t.spaceId, docs);
+    expect(await t.actions.run(t.spaceId, docs)).toBe("started");
+    expect(t.tabsTitled("Docs")).toHaveLength(1);
+  });
+
+  it("is idle once the user closes its pane", async () => {
+    const t = setup();
+    await t.mount();
+    await t.actions.run(t.spaceId, docs);
+    const tab = must(t.tabsTitled("Docs")[0]);
+    t.dispatch({ type: "item/close", itemId: tab.id });
+    expect(t.actions.status(t.spaceId, docs)).toBe("idle");
+  });
+
+  it("finds a browser pane on its page after a restart, though it did not open it", async () => {
+    const t = setup();
+    await t.mount();
+    t.dispatch({ type: "item/create", spaceId: t.spaceId, url: must(docs.url) });
+    const pageTab = must(
+      Object.values(t.space().items).find((item) =>
+        layoutPanes(item.layout).some((pane) => pane.type === "browser"),
+      ),
+    );
+    expect(t.actions.status(t.spaceId, docs)).toBe("running");
+    expect(t.actions.tabOf(t.spaceId, docs)).toBe(pageTab.id);
+    expect(await t.actions.run(t.spaceId, docs)).toBe("focused");
+
+    await t.actions.stop(t.spaceId, docs);
+    expect(t.space().items[pageTab.id]).toBeUndefined();
+  });
+
+  it("is not lit by a browser pane on another page", async () => {
+    const t = setup();
+    await t.mount();
+    t.dispatch({ type: "item/create", spaceId: t.spaceId, url: "https://example.com/other" });
+    expect(t.actions.status(t.spaceId, docs)).toBe("idle");
+  });
+
+  it("opens beside the focused pane of an existing tab of its name", async () => {
+    const t = setup();
+    t.dispatch({ type: "item/create", spaceId: t.spaceId });
+    const created = must(Object.values(t.space().items).at(-1));
+    t.dispatch({ type: "item/rename", itemId: created.id, title: "Docs" });
+    await t.mount();
+    const shell = must(layoutPanes(must(t.space().items[created.id]).layout)[0]);
+
+    expect(await t.actions.run(t.spaceId, docs)).toBe("started");
+    expect(t.tabsTitled("Docs")).toHaveLength(1);
+    const tab = must(t.space().items[created.id]);
+    const panes = layoutPanes(tab.layout);
+    expect(panes.map((pane) => pane.type)).toEqual(["terminal", "browser"]);
+    expect(panes[0]?.id).toBe(shell.id);
+    expect(tab.focusedPaneId).toBe(panes[1]?.id);
+    expect(panes[1]?.name).toBe("Docs");
+
+    // Stopping closes only the browser pane: the shell of the tab lives on.
+    await t.actions.stop(t.spaceId, docs);
+    expect(layoutPanes(must(t.space().items[created.id]).layout).map((pane) => pane.id)).toEqual([
+      shell.id,
+    ]);
+    expect(t.backend.callsTo("kill")).toHaveLength(0);
+  });
+
+  it("opens a tab of its own when its tab holds as many panes as it may", async () => {
+    const t = setup();
+    t.dispatch({ type: "item/create", spaceId: t.spaceId });
+    const created = must(Object.values(t.space().items).at(-1));
+    t.dispatch({ type: "item/rename", itemId: created.id, title: "Docs" });
+    while (layoutPanes(must(t.space().items[created.id]).layout).length < DEFAULT_MAX_PANES) {
+      const tab = must(t.space().items[created.id]);
+      t.dispatch({
+        type: "pane/split",
+        itemId: tab.id,
+        paneId: tab.focusedPaneId,
+        dir: "row",
+        side: "after",
+      });
+    }
+    await t.mount();
+
+    expect(await t.actions.run(t.spaceId, docs)).toBe("started");
+    const full = must(t.space().items[created.id]);
+    expect(layoutPanes(full.layout).every((pane) => pane.type === "terminal")).toBe(true);
+    const own = must(t.actions.tabOf(t.spaceId, docs));
+    expect(own).not.toBe(created.id);
+    expect(layoutPanes(must(t.space().items[own]).layout).map((pane) => pane.type)).toEqual([
+      "browser",
+    ]);
+  });
+
+  it("opens in its own space and leaves the space on screen as it is when told not to reveal", async () => {
+    const t = setup();
+    await t.mount();
+    t.dispatch({ type: "space/create", name: "Other" });
+    const other = must(t.ws().spaces.find((space) => space.name === "Other"));
+    t.dispatch({ type: "space/activate", spaceId: other.id });
+
+    expect(await t.actions.run(t.spaceId, docs, { reveal: false })).toBe("started");
+    expect(t.ws().activeSpaceId).toBe(other.id);
+    expect(t.space().activeItemId).toBe(t.tabsTitled("Docs")[0]?.id);
   });
 });

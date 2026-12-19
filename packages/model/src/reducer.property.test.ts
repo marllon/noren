@@ -75,6 +75,7 @@ const ACTION_TYPES: Record<ActionType, true> = {
   "pane/set-title": true,
   "pane/close": true,
   "pane/detach": true,
+  "pane/restart": true,
   "item/join": true,
   "pane/resize": true,
   "pane/zoom": true,
@@ -133,6 +134,7 @@ interface Played {
 /** Actions whose effect on the panes `checkPaneDelta` knows. */
 const PANE_ACTIONS = new Set<ActionType>([
   "pane/split",
+  "pane/restart",
   "pane/set-url",
   "pane/rename",
   "pane/set-title",
@@ -191,6 +193,12 @@ function sessionsEndedBy(ws: Workspace, action: Action): Set<Id> {
     const pane = itemOf(ws, action.itemId)?.layout;
     const closed = pane && layoutPanes(pane).find((p) => p.id === action.paneId);
     if (closed?.sessionId !== undefined) ids.add(closed.sessionId);
+  }
+  if (action.type === "pane/restart") {
+    // The pane is replaced by a new one, and the session of its ended shell goes with it.
+    const item = itemOf(ws, action.itemId);
+    const old = item && layoutPanes(item.layout).find((p) => p.id === action.paneId);
+    if (old?.sessionId !== undefined) ids.add(old.sessionId);
   }
   if (action.type === "item/reset") {
     // The focused pane of the item is replaced and its session ends.
@@ -282,6 +290,7 @@ function missingTarget(ws: Workspace, action: Action): boolean {
     case "pane/rename":
     case "pane/set-title":
     case "pane/close":
+    case "pane/restart":
     case "pane/detach":
     case "pane/focus":
     case "pane/set-status":
@@ -587,6 +596,15 @@ function checkPaneDelta(ws: Workspace, next: Workspace, action: Action, where: (
         fail("close did not remove exactly the pane");
       }
       break;
+    case "pane/restart": {
+      // Exactly that pane is gone, and exactly one pane with a new id came in its place.
+      const gone = before.filter((id) => !after.includes(id));
+      const added = after.filter((id) => !before.includes(id));
+      if (!same(gone, [action.paneId]) || added.length !== 1) {
+        fail("restart did not replace exactly the pane");
+      }
+      break;
+    }
     case "pane/detach":
     case "item/join":
     case "pane/swap":

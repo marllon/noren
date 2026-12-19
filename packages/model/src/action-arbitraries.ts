@@ -294,6 +294,20 @@ export function arbAction(ws: Workspace): fc.Arbitrary<Action> {
       .filter((pane) => pane.type === "browser")
       .map((pane) => ({ itemId: item.id, paneId: pane.id })),
   );
+  // A shell can only be opened again in a terminal pane whose shell ended, a small share of the
+  // panes where many are browser, preview or diff panes. Aim at one when there is one, as above.
+  const endedTargets = items.flatMap((item) =>
+    layoutPanes(item.layout)
+      .filter((pane) => pane.type === "terminal" && pane.status === "exited")
+      .map((pane) => ({ itemId: item.id, paneId: pane.id })),
+  );
+  const restartTarget: fc.Arbitrary<{ itemId: Id; paneId: Id }> =
+    endedTargets.length === 0
+      ? target
+      : fc.oneof(
+          { weight: 4, arbitrary: fc.constantFrom(...endedTargets) },
+          { weight: 1, arbitrary: target },
+        );
   const setUrlTarget: fc.Arbitrary<{ itemId: Id; paneId: Id }> =
     browserTargets.length === 0
       ? target
@@ -631,6 +645,10 @@ export function arbAction(ws: Workspace): fc.Arbitrary<Action> {
     weighted(
       3,
       target.map(({ itemId, paneId }): Action => ({ type: "pane/detach", itemId, paneId })),
+    ),
+    weighted(
+      2,
+      restartTarget.map(({ itemId, paneId }): Action => ({ type: "pane/restart", itemId, paneId })),
     ),
     weighted(
       4,

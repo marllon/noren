@@ -330,6 +330,13 @@ export type Action =
   | { type: "pane/set-title"; itemId: Id; paneId: Id; title: string }
   /** Closes the pane and the layout collapses. Closing the only pane closes the item. */
   | { type: "pane/close"; itemId: Id; paneId: Id }
+  /**
+   * Puts a new terminal pane in the place of a terminal pane whose shell has exited: a fresh id (so
+   * its view starts a new shell), the same profile, folder and name, nothing of the old shell. It
+   * takes the focus, and the zoom when the old pane had it. A pane that is not a terminal, a shell
+   * that has not exited or an unknown pane leave the workspace as it is.
+   */
+  | { type: "pane/restart"; itemId: Id; paneId: Id }
   /** Moves the pane, session included, to a new item right after the item it came from. */
   | { type: "pane/detach"; itemId: Id; paneId: Id }
   /**

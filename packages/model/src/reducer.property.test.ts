@@ -75,6 +75,7 @@ const ACTION_TYPES: Record<ActionType, true> = {
   "pane/set-title": true,
   "pane/close": true,
   "pane/detach": true,
+  "pane/restart": true,
   "item/join": true,
   "pane/resize": true,
   "pane/zoom": true,

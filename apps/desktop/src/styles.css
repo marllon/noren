@@ -1279,6 +1279,54 @@ body {
   opacity: 0;
 }
 
+/*
+ * The shell of a terminal pane ended: a bar over the foot of the pane says so and offers a new shell
+ * or closing the pane. It floats, so the terminal keeps its size and what it printed stays readable.
+ */
+.pane-ended {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  max-width: calc(100% - 24px);
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--nr-border);
+  border-radius: var(--nr-radius);
+  background: var(--nr-surface);
+  color: var(--nr-text);
+  font-size: 12px;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--nr-bg) 70%, transparent);
+}
+
+.pane-ended-text {
+  color: var(--nr-muted);
+}
+
+.pane-ended button {
+  padding: 3px 10px;
+  border: 1px solid var(--nr-border);
+  border-radius: var(--nr-radius);
+  background: transparent;
+  color: var(--nr-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pane-ended button:hover,
+.pane-ended button:focus-visible {
+  border-color: var(--nr-accent);
+}
+
+.pane-ended button[data-nr-part="pane-ended-restart"] {
+  border-color: var(--nr-accent);
+  background: color-mix(in srgb, var(--nr-accent) 18%, transparent);
+}
+
 /* A problem with config.jsonc: floats over the content, takes no room and never blocks the terminal. */
 .config-notice {
   position: fixed;

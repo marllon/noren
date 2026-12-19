@@ -60,6 +60,7 @@ import { perfMark, perfMarkOnce } from "./perf-probe";
 import { backend, booted } from "./boot";
 import type { BootResult } from "./boot";
 import { consentText } from "./action-consent";
+import { PaneEnded } from "./PaneEnded";
 import { loadHome } from "./home";
 import { realClock } from "./real-clock";
 import { recentFolders, recordFolder } from "./recent-folders-store";
@@ -806,20 +807,29 @@ function ItemView({
             })
           : t("pane.title");
       return (
-        <PaneTerminal
-          key={pane.id}
-          store={store}
-          space={space}
-          pane={pane}
-          label={label}
-          active={shown && pane.id === item.focusedPaneId}
-          first={first}
-          colors={colors}
-          onReady={onReady}
-          onMenu={(request) => onTerminalMenu(item.id, pane.id, request)}
-          onOpenLink={(url) => onOpenBrowser(pane.id, url)}
-          onOpenPath={(path) => onOpenPreview(pane.id, path)}
-        />
+        <>
+          <PaneTerminal
+            key={pane.id}
+            store={store}
+            space={space}
+            pane={pane}
+            label={label}
+            active={shown && pane.id === item.focusedPaneId}
+            first={first}
+            colors={colors}
+            onReady={onReady}
+            onMenu={(request) => onTerminalMenu(item.id, pane.id, request)}
+            onOpenLink={(url) => onOpenBrowser(pane.id, url)}
+            onOpenPath={(path) => onOpenPreview(pane.id, path)}
+          />
+          {pane.status === "exited" && (
+            <PaneEnded
+              code={pane.exitCode}
+              onRestart={() => dispatch({ type: "pane/restart", itemId: item.id, paneId: pane.id })}
+              onClose={() => dispatch({ type: "pane/close", itemId: item.id, paneId: pane.id })}
+            />
+          )}
+        </>
       );
     },
     onFocusPane: (paneId) => dispatch({ type: "pane/focus", itemId: item.id, paneId }),

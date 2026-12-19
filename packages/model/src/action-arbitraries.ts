@@ -631,6 +631,10 @@ export function arbAction(ws: Workspace): fc.Arbitrary<Action> {
       target.map(({ itemId, paneId }): Action => ({ type: "pane/detach", itemId, paneId })),
     ),
     weighted(
+      2,
+      target.map(({ itemId, paneId }): Action => ({ type: "pane/restart", itemId, paneId })),
+    ),
+    weighted(
       4,
       target.chain(({ itemId: targetItemId, paneId: targetPaneId }) =>
         fc.record({

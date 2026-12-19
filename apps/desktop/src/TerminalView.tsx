@@ -14,6 +14,8 @@ import { BELL_FLASH_MS, beep, beeps, flashes } from "./bell";
 import { attachCommandMarks, markColors } from "./command-marks-view";
 import type { CommandMarkInfo, CommandOutput, TerminalCommandMarks } from "./command-marks-view";
 import type { ExplainRequest } from "./ask-panel";
+import { exitScreenText } from "./exit-screen";
+import type { ScreenAtExit } from "./exit-screen";
 import { planFit } from "./fit-limit";
 import { requestExternalLink } from "./link-prompt";
 import { parseOsc7 } from "./osc7";
@@ -261,6 +263,16 @@ function isShortcut(event: KeyboardEvent, code: string): boolean {
     !event.metaKey &&
     event.code === code
   );
+}
+
+/** What the terminal shows now, for the text written when its shell ends. */
+function screenAtExit(term: Terminal): ScreenAtExit {
+  const buffer = term.buffer.active;
+  const linesBelowCursor: string[] = [];
+  for (let row = buffer.cursorY + 1; row < term.rows; row += 1) {
+    linesBelowCursor.push(buffer.getLine(buffer.baseY + row)?.translateToString(true) ?? "");
+  }
+  return { alternate: buffer.type === "alternate", cursorX: buffer.cursorX, linesBelowCursor };
 }
 
 /** One xterm bound to one backend session, which lives as long as the view. */
@@ -661,7 +673,11 @@ export function TerminalView({
       cleanups.push(
         backend.onExit((exit) => {
           if (exit.id !== id) return;
-          term.write(`\r\n[Process exited with code ${exit.code}]\r\n`);
+          // The screen is read once the output still queued for it has been drawn.
+          term.write("", () => {
+            if (disposed) return;
+            term.write(exitScreenText(screenAtExit(term), exit.code));
+          });
           onExitRef.current?.(exit.code);
         }),
       );

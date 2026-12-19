@@ -333,6 +333,8 @@ function applyAction(ws: Workspace, action: Action, ctx: ReducerContext): Worksp
     }
     case "pane/split":
       return splitPane(ws, action, ctx);
+    case "pane/restart":
+      return restartPane(ws, action, ctx);
     case "pane/set-url":
       return setPaneUrl(ws, action);
     case "pane/rename":
@@ -1638,6 +1640,27 @@ function withPane(layout: LayoutNode, next: Pane): LayoutNode {
   return children.some((child, index) => child !== layout.children[index])
     ? { ...layout, children }
     : layout;
+}
+
+function restartPane(
+  ws: Workspace,
+  action: Extract<Action, { type: "pane/restart" }>,
+  ctx: ReducerContext,
+): Workspace {
+  const located = locate(ws, action.itemId);
+  const pane = located && findPane(located.item.layout, action.paneId);
+  if (!located || !pane || pane.type !== "terminal" || pane.status !== "exited") return ws;
+  const fresh = createPane(idPool(ws, ctx)(), pane.profileId, pane.cwd);
+  const next: Pane = pane.name === undefined ? fresh : { ...fresh, name: pane.name };
+  const item: Item = {
+    ...located.item,
+    layout: mapPanes(located.item.layout, (candidate) =>
+      candidate.id === pane.id ? next : candidate,
+    ),
+    focusedPaneId: next.id,
+  };
+  if (located.item.zoomedPaneId === pane.id) item.zoomedPaneId = next.id;
+  return replaceItem(ws, located.space, item);
 }
 
 function setPaneStatus(

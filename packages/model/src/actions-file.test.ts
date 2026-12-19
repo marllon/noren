@@ -94,11 +94,7 @@ describe("parseActionsFile", () => {
 
     it("accepts a url instead of a command, keeping no command", () => {
       const result = parseActionsFile(
-        file([
-          loop,
-          docs,
-          { ...docs, id: "local", url: "http://127.0.0.1:8787/panel.html#main" },
-        ]),
+        file([loop, docs, { ...docs, id: "local", url: "http://127.0.0.1:8787/panel.html#main" }]),
       );
       expect(result.ok).toBe(true);
       if (!result.ok) return;
@@ -127,7 +123,7 @@ describe("parseActionsFile", () => {
     });
 
     it.each([
-      "file:///D:/Projetos/painel.html",
+      "file:///C:/work/panel.html",
       "javascript:alert(1)",
       "http://tauri.localhost/",
       "example.com",

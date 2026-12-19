@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import type { Space } from "@noren/model";
+import type { ShellProfile, Space } from "@noren/model";
 import { useT } from "./i18n";
 import { spaceColorName, spaceIconName } from "./i18n/names";
 import { SPACE_ICONS, isSpaceIcon } from "./SpaceIcon";
@@ -12,11 +12,15 @@ import {
   parseEnvLines,
 } from "./spaces";
 
-/** What the dialog collects. A blank `cwd` means no start folder; blank git fields mean none. */
+/**
+ * What the dialog collects. A blank `profileId` means the default profile of the computer, a blank
+ * `cwd` no start folder; blank git fields mean none.
+ */
 export interface SpaceFormValues {
   name: string;
   icon: string;
   color: string;
+  profileId: string;
   cwd: string;
   env: Record<string, string>;
   /** Blank name and email mean no git identity. */
@@ -26,12 +30,17 @@ export interface SpaceFormValues {
 interface SpaceDialogProps {
   /** The space to edit; without it the dialog makes a new one. */
   space?: Space;
+  /** The profiles the new tabs of the space can start with. */
+  profiles: readonly ShellProfile[];
   onSubmit(values: SpaceFormValues): void;
   onCancel(): void;
 }
 
-/** Collects the name, color, icon, start folder and environment of a space, new or existing. */
-export function SpaceDialog({ space, onSubmit, onCancel }: SpaceDialogProps) {
+/**
+ * Collects the name, color, icon, profile of new tabs, start folder and environment of a space, new
+ * or existing.
+ */
+export function SpaceDialog({ space, profiles, onSubmit, onCancel }: SpaceDialogProps) {
   const t = useT();
   const titleId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -45,6 +54,7 @@ export function SpaceDialog({ space, onSubmit, onCancel }: SpaceDialogProps) {
   const [emoji, setEmoji] = useState(
     space !== undefined && !isSpaceIcon(space.icon) ? space.icon : "",
   );
+  const [profileId, setProfileId] = useState(space?.defaults.profileId ?? "");
   const [cwd, setCwd] = useState(space?.defaults.cwd ?? "");
   const [envText, setEnvText] = useState(formatEnvLines(space?.defaults.env ?? {}));
   const [gitName, setGitName] = useState(space?.defaults.gitIdentity?.name ?? "");
@@ -76,6 +86,7 @@ export function SpaceDialog({ space, onSubmit, onCancel }: SpaceDialogProps) {
       name,
       icon: glyph !== "" ? glyph : lucide,
       color,
+      profileId,
       cwd: cwd.trim(),
       env: env.env,
       gitIdentity: { name: gitName.trim(), email: gitEmail.trim() },
@@ -149,6 +160,22 @@ export function SpaceDialog({ space, onSubmit, onCancel }: SpaceDialogProps) {
               placeholder={t("spaceDialog.emojiHint")}
               onChange={(e) => setEmoji(e.target.value)}
             />
+          </label>
+          <label className="field">
+            <span>{t("spaceDialog.profile")}</span>
+            <select value={profileId} onChange={(e) => setProfileId(e.target.value)}>
+              <option value="">{t("spaceDialog.profileDefault")}</option>
+              {profiles.map((profile) => (
+                <option key={profile.id} value={profile.id}>
+                  {profile.name}
+                </option>
+              ))}
+              {profileId !== "" && !profiles.some((profile) => profile.id === profileId) && (
+                <option value={profileId}>
+                  {t("spaceDialog.profileMissing", { id: profileId })}
+                </option>
+              )}
+            </select>
           </label>
           <label className="field">
             <span>{t("spaceDialog.cwd")}</span>

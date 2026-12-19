@@ -651,6 +651,17 @@ export function arbAction(ws: Workspace): fc.Arbitrary<Action> {
       restartTarget.map(({ itemId, paneId }): Action => ({ type: "pane/restart", itemId, paneId })),
     ),
     weighted(
+      2,
+      target.chain(({ itemId, paneId }) =>
+        fc.record({
+          type: tag("pane/reopen"),
+          itemId: fc.constant(itemId),
+          paneId: fc.constant(paneId),
+          profileId: arbProfileOrBlank,
+        }),
+      ),
+    ),
+    weighted(
       4,
       target.chain(({ itemId: targetItemId, paneId: targetPaneId }) =>
         fc.record({

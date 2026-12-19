@@ -63,6 +63,8 @@ export interface SpaceEdit {
   name?: string;
   icon?: string;
   color?: string;
+  /** The profile of the new tabs of the space; blank means the default of the computer. */
+  profileId?: string;
   cwd?: string;
   env?: Record<string, string>;
   gitIdentity?: GitIdentity;
@@ -521,10 +523,16 @@ export function createWorkspaceStore(options: WorkspaceStoreOptions): WorkspaceS
         if (edit.color !== undefined)
           dispatch({ type: "space/set-color", spaceId, color: edit.color });
         if (edit.icon !== undefined) dispatch({ type: "space/set-icon", spaceId, icon: edit.icon });
-        if (edit.cwd !== undefined || edit.env !== undefined || edit.gitIdentity !== undefined) {
+        if (
+          edit.profileId !== undefined ||
+          edit.cwd !== undefined ||
+          edit.env !== undefined ||
+          edit.gitIdentity !== undefined
+        ) {
           dispatch({
             type: "space/set-defaults",
             spaceId,
+            ...(edit.profileId !== undefined ? { profileId: edit.profileId } : {}),
             ...(edit.cwd !== undefined ? { cwd: edit.cwd } : {}),
             ...(edit.env !== undefined ? { env: edit.env } : {}),
             ...(edit.gitIdentity !== undefined ? { gitIdentity: edit.gitIdentity } : {}),

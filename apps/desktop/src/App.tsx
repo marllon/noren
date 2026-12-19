@@ -1,5 +1,5 @@
 import { emit } from "@tauri-apps/api/event";
-import { Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import {
   FakeBackend,
   ManualClock,
@@ -184,7 +184,8 @@ import type { CommandMarkInfo } from "./command-marks-view";
 import { pictureUrl, showBackgroundImage, usePicture } from "./background-image-store";
 import { applySpaceColor, applyTheme, terminalTheme } from "./theme";
 import { DemoBanner } from "./demo/DemoBanner";
-import { ContextMenu } from "./ContextMenu";
+import { ContextMenu, menuPoint } from "./ContextMenu";
+import { ProfileMenu } from "./ProfileMenu";
 import { TitleBar } from "./TitleBar";
 import {
   FavoriteContextMenu,
@@ -952,6 +953,8 @@ type Overlay =
   | { kind: "pane-menu"; paneId: Id; point: MenuPoint }
   | { kind: "pane-row-menu"; itemId: Id; paneId: Id; point: MenuPoint }
   | { kind: "terminal-menu"; itemId: Id; paneId: Id; request: TerminalMenuRequest }
+  | { kind: "new-tab-profile"; point: MenuPoint }
+  | { kind: "reopen-profile"; itemId: Id; paneId: Id; point: MenuPoint }
   | { kind: "menu"; spaceId: Id; point: MenuPoint }
   | { kind: "new" }
   | { kind: "edit"; spaceId: Id }
@@ -964,6 +967,7 @@ function newSpaceInput(values: SpaceFormValues): NewSpaceInput {
     name: values.name,
     icon: values.icon,
     color: values.color,
+    ...(values.profileId !== "" ? { profileId: values.profileId } : {}),
     ...(values.cwd !== "" ? { cwd: values.cwd } : {}),
     ...(Object.keys(values.env).length > 0 ? { env: values.env } : {}),
     ...(values.gitIdentity.name !== "" || values.gitIdentity.email !== ""
@@ -2821,22 +2825,64 @@ function Shell({ store }: { store: WorkspaceStore }) {
         onSelect={() => terminalAction({ kind: "select-output" }, paneId)}
         onCopy={() => terminalAction({ kind: "copy-output" }, paneId)}
         {...(owner !== undefined
-          ? { onRename: () => startPaneEdit(owner.id, paneId, "header") }
+          ? {
+              onRename: () => startPaneEdit(owner.id, paneId, "header"),
+              onReopenAs: () =>
+                setOverlay({
+                  kind: "reopen-profile",
+                  itemId: owner.id,
+                  paneId,
+                  point: overlay.point,
+                }),
+            }
           : {})}
       />
     );
   } else if (overlay?.kind === "pane-row-menu") {
-    const { itemId, paneId } = overlay;
+    const { itemId, paneId, point } = overlay;
+    const rowItem = space.items[itemId];
+    const terminal =
+      rowItem !== undefined &&
+      layoutPanes(rowItem.layout).some((pane) => pane.id === paneId && pane.type === "terminal");
     overlayNode = (
       <ContextMenu
         label={t("menu.pane")}
-        point={overlay.point}
+        point={point}
         entries={[
           {
             label: t("menu.renamePane"),
             onSelect: () => startPaneEdit(itemId, paneId, "sidebar"),
           },
+          ...(terminal
+            ? [
+                {
+                  label: t("menu.reopenAs"),
+                  onSelect: () => setOverlay({ kind: "reopen-profile", itemId, paneId, point }),
+                },
+              ]
+            : []),
         ]}
+        onClose={close}
+      />
+    );
+  } else if (overlay?.kind === "new-tab-profile") {
+    overlayNode = (
+      <ProfileMenu
+        label={t("window.newTabProfile")}
+        point={overlay.point}
+        profiles={profiles}
+        onPick={(profileId) => newTab({ profileId })}
+        onClose={close}
+      />
+    );
+  } else if (overlay?.kind === "reopen-profile") {
+    const { itemId, paneId } = overlay;
+    overlayNode = (
+      <ProfileMenu
+        label={t("menu.reopenAsLabel")}
+        point={overlay.point}
+        profiles={profiles}
+        onPick={(profileId) => dispatch({ type: "pane/reopen", itemId, paneId, profileId })}
         onClose={close}
       />
     );
@@ -2869,6 +2915,9 @@ function Shell({ store }: { store: WorkspaceStore }) {
           request.focus();
         }}
         onRename={() => startPaneEdit(itemId, paneId, "header")}
+        onReopenAs={() =>
+          setOverlay({ kind: "reopen-profile", itemId, paneId, point: request.point })
+        }
       />
     );
   } else if (overlay?.kind === "favorite-menu" && targetInBar(overlay.target)) {
@@ -2922,6 +2971,7 @@ function Shell({ store }: { store: WorkspaceStore }) {
   } else if (overlay?.kind === "new") {
     overlayNode = (
       <SpaceDialog
+        profiles={profiles}
         onCancel={close}
         onSubmit={(values) => {
           createSpace(newSpaceInput(values));
@@ -2974,6 +3024,7 @@ function Shell({ store }: { store: WorkspaceStore }) {
   } else if (overlaySpace !== undefined && overlay?.kind === "edit") {
     overlayNode = (
       <SpaceDialog
+        profiles={profiles}
         space={overlaySpace}
         onCancel={close}
         onSubmit={(values) => {
@@ -3237,11 +3288,38 @@ function Shell({ store }: { store: WorkspaceStore }) {
               />
             )}
             <div className="sidebar-foot">
-              <button type="button" className="new-tab" onClick={() => newTab()}>
-                {(glassOn || denseOn) && <Plus size={denseOn ? 12 : 16} aria-hidden="true" />}
-                {t("window.newTab")}
-                {(glassOn || denseOn) && <Keycap actionId="tab.new" dense={denseOn} />}
-              </button>
+              <div className="new-tab-row">
+                <button
+                  type="button"
+                  className="new-tab"
+                  onClick={() => newTab()}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setOverlay({ kind: "new-tab-profile", point: menuPoint(event) });
+                  }}
+                >
+                  {(glassOn || denseOn) && <Plus size={denseOn ? 12 : 16} aria-hidden="true" />}
+                  {t("window.newTab")}
+                  {(glassOn || denseOn) && <Keycap actionId="tab.new" dense={denseOn} />}
+                </button>
+                <button
+                  type="button"
+                  className="new-tab-more"
+                  data-nr-part="new-tab-profile"
+                  aria-label={t("window.newTabProfile")}
+                  aria-haspopup="menu"
+                  title={t("window.newTabProfile")}
+                  onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setOverlay({
+                      kind: "new-tab-profile",
+                      point: { x: rect.left, y: rect.bottom },
+                    });
+                  }}
+                >
+                  <ChevronDown size={denseOn ? 12 : 14} aria-hidden="true" />
+                </button>
+              </div>
               <DropZones pinned={space.pinned.length === 0} />
             </div>
             {denseOn && <SidebarAgents workspace={workspace} onPick={goToAgent} />}
@@ -3256,7 +3334,13 @@ function Shell({ store }: { store: WorkspaceStore }) {
             )}
           </aside>
           <div className="main">
-            {tabsOnTop && <TabBar {...treeProps} onNewTab={() => newTab()} />}
+            {tabsOnTop && (
+              <TabBar
+                {...treeProps}
+                onNewTab={() => newTab()}
+                onNewTabMenu={(point) => setOverlay({ kind: "new-tab-profile", point })}
+              />
+            )}
             {favoritesOnTop && !denseOn && favoritesBar}
             <section className="content" aria-label={t("window.content")}>
               {/* A space another window shows is drawn by that window's page, not here: a terminal

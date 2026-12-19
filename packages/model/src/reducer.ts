@@ -333,6 +333,8 @@ function applyAction(ws: Workspace, action: Action, ctx: ReducerContext): Worksp
     }
     case "pane/split":
       return splitPane(ws, action, ctx);
+    case "pane/reopen":
+      return reopenPane(ws, action, ctx);
     case "pane/restart":
       return restartPane(ws, action, ctx);
     case "pane/set-url":
@@ -1657,7 +1659,31 @@ function restartPane(
   const located = locate(ws, action.itemId);
   const pane = located && findPane(located.item.layout, action.paneId);
   if (!located || !pane || pane.type !== "terminal" || pane.status !== "exited") return ws;
-  const fresh = createPane(idPool(ws, ctx)(), pane.profileId, pane.cwd);
+  return replaceWithNewShell(ws, ctx, located, pane, pane.profileId);
+}
+
+function reopenPane(
+  ws: Workspace,
+  action: Extract<Action, { type: "pane/reopen" }>,
+  ctx: ReducerContext,
+): Workspace {
+  const profileId = present(action.profileId);
+  if (profileId === undefined) return ws;
+  const located = locate(ws, action.itemId);
+  const pane = located && findPane(located.item.layout, action.paneId);
+  if (!located || !pane || pane.type !== "terminal") return ws;
+  return replaceWithNewShell(ws, ctx, located, pane, profileId);
+}
+
+/** The pane gives its place, folder and name to a new terminal pane of `profileId`. */
+function replaceWithNewShell(
+  ws: Workspace,
+  ctx: ReducerContext,
+  located: Located,
+  pane: Pane,
+  profileId: string,
+): Workspace {
+  const fresh = createPane(idPool(ws, ctx)(), profileId, pane.cwd);
   const next: Pane = pane.name === undefined ? fresh : { ...fresh, name: pane.name };
   const item: Item = {
     ...located.item,

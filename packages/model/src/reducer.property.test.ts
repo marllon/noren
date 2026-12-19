@@ -76,6 +76,7 @@ const ACTION_TYPES: Record<ActionType, true> = {
   "pane/close": true,
   "pane/detach": true,
   "pane/restart": true,
+  "pane/reopen": true,
   "item/join": true,
   "pane/resize": true,
   "pane/zoom": true,
@@ -135,6 +136,7 @@ interface Played {
 const PANE_ACTIONS = new Set<ActionType>([
   "pane/split",
   "pane/restart",
+  "pane/reopen",
   "pane/set-url",
   "pane/rename",
   "pane/set-title",
@@ -194,8 +196,8 @@ function sessionsEndedBy(ws: Workspace, action: Action): Set<Id> {
     const closed = pane && layoutPanes(pane).find((p) => p.id === action.paneId);
     if (closed?.sessionId !== undefined) ids.add(closed.sessionId);
   }
-  if (action.type === "pane/restart") {
-    // The pane is replaced by a new one, and the session of its ended shell goes with it.
+  if (action.type === "pane/restart" || action.type === "pane/reopen") {
+    // The pane is replaced by a new one, and the session of its old shell goes with it.
     const item = itemOf(ws, action.itemId);
     const old = item && layoutPanes(item.layout).find((p) => p.id === action.paneId);
     if (old?.sessionId !== undefined) ids.add(old.sessionId);
@@ -291,6 +293,7 @@ function missingTarget(ws: Workspace, action: Action): boolean {
     case "pane/set-title":
     case "pane/close":
     case "pane/restart":
+    case "pane/reopen":
     case "pane/detach":
     case "pane/focus":
     case "pane/set-status":
@@ -596,12 +599,13 @@ function checkPaneDelta(ws: Workspace, next: Workspace, action: Action, where: (
         fail("close did not remove exactly the pane");
       }
       break;
-    case "pane/restart": {
+    case "pane/restart":
+    case "pane/reopen": {
       // Exactly that pane is gone, and exactly one pane with a new id came in its place.
       const gone = before.filter((id) => !after.includes(id));
       const added = after.filter((id) => !before.includes(id));
       if (!same(gone, [action.paneId]) || added.length !== 1) {
-        fail("restart did not replace exactly the pane");
+        fail(`${action.type} did not replace exactly the pane`);
       }
       break;
     }

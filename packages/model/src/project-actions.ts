@@ -1,4 +1,5 @@
 import type { Action } from "./actions";
+import { isPageAction } from "./actions-file";
 import type { ProjectAction } from "./actions-file";
 import type { Backend, Unsubscribe } from "./backend";
 import { layoutPanes } from "./sessions";
@@ -103,16 +104,30 @@ export function createRunStop(
 
 const ENTER = "\r";
 
+/** The action as one that types a command; the file allows no action without `command` or `url`. */
+function withCommand(action: ProjectAction): CommandAction {
+  if (action.command === undefined) throw new Error(`Action "${action.id}" has no command`);
+  return { ...action, command: action.command };
+}
+
 /** The command line of a pane and of an action compare equal when only their spacing differs. */
 const normalizeCommand = (text: string): string => text.trim().replace(/\s+/g, " ");
 
-/** A terminal pane with a live session, and where it is. */
-interface LivePane {
+/** A pane, and where it is. */
+interface PlacedPane {
   space: Space;
   item: Item;
   pane: Pane;
+}
+
+/** A terminal pane with a live session, and where it is. */
+interface LivePane extends PlacedPane {
   session: Id;
 }
+
+/** An action that types a command, and one that opens a web page in a browser pane. */
+type CommandAction = ProjectAction & { command: string };
+type PageAction = ProjectAction & { url: string };
 
 /**
  * The tab of an action is the one this executor opened or found for it (`tabs`), else an item of the
@@ -124,6 +139,11 @@ interface LivePane {
  * into (`panes`, kept only in memory), else a terminal pane of any space whose running command is
  * the command of the action. Nothing about it is saved: after a restart the pane is found again by
  * the command it runs.
+ *
+ * An action with a `url` (a page action) types nothing: it opens its page in a browser pane of its
+ * tab, and that pane is the pane of the action. It is the browser pane `run` opened, else a browser
+ * pane of any space that shows the `url` of the action (how it is found again after a restart). It
+ * runs while that pane exists; stopping it closes the pane.
  */
 export function createProjectActions(options: ProjectActionsOptions): ProjectActions {
   const { getWorkspace, dispatch, backend, runStop } = options;
@@ -197,7 +217,7 @@ export function createProjectActions(options: ProjectActionsOptions): ProjectAct
    * running command is the command of the action, unless that pane belongs to another action; of
    * several, the one seen running it last.
    */
-  const paneOf = (key: string, action: ProjectAction): LivePane | undefined => {
+  const paneOf = (key: string, action: CommandAction): LivePane | undefined => {
     const own = panes.get(key);
     if (own !== undefined) {
       const found = findLive(own);
@@ -239,6 +259,44 @@ export function createProjectActions(options: ProjectActionsOptions): ProjectAct
     return latest;
   };
 
+  /** The pane with this id, wherever it is now. */
+  const locatePane = (paneId: Id): PlacedPane | undefined => {
+    for (const space of getWorkspace().spaces) {
+      for (const item of Object.values(space.items)) {
+        const pane = layoutPanes(item.layout).find((candidate) => candidate.id === paneId);
+        if (pane) return { space, item, pane };
+      }
+    }
+    return undefined;
+  };
+
+  /**
+   * The browser pane of a page action: the one `run` opened while it exists, else a browser pane
+   * of any space that shows the page of the action and is not the pane of another action.
+   */
+  const pageOf = (key: string, action: PageAction): PlacedPane | undefined => {
+    const own = panes.get(key);
+    if (own !== undefined) {
+      const found = locatePane(own);
+      if (found?.pane.type === "browser") return found;
+      panes.delete(key);
+    }
+    const claimed = new Set(panes.values());
+    for (const space of getWorkspace().spaces) {
+      for (const item of Object.values(space.items)) {
+        for (const pane of layoutPanes(item.layout)) {
+          if (pane.type !== "browser" || pane.url !== action.url || claimed.has(pane.id)) continue;
+          return { space, item, pane };
+        }
+      }
+    }
+    return undefined;
+  };
+
+  /** The pane of any action: its browser pane for a page action, its live terminal pane otherwise. */
+  const placeOf = (key: string, action: ProjectAction): PlacedPane | undefined =>
+    isPageAction(action) ? pageOf(key, action) : paneOf(key, withCommand(action));
+
   /** True when a pane of the item once had a session and every one of them has ended. */
   const isDead = (item: Item): boolean => {
     const sessions = layoutPanes(item.layout).flatMap((pane) =>
@@ -277,7 +335,56 @@ export function createProjectActions(options: ProjectActionsOptions): ProjectAct
       if (settled) off?.();
     });
 
-  const open = async (space: Space, action: ProjectAction, reveal: boolean): Promise<RunResult> => {
+  /**
+   * Shows the browser pane of a page action, or opens one: beside the focused pane of its tab, else
+   * (no tab, a tab whose sessions all ended, or a full one) in a new tab of its own.
+   */
+  const openPage = (space: Space, action: PageAction, reveal: boolean): RunResult => {
+    const key = keyOf(space.id, action);
+    const shown = pageOf(key, action);
+    if (shown) {
+      show(shown.space.id, shown.item.id, reveal);
+      dispatch({ type: "pane/focus", itemId: shown.item.id, paneId: shown.pane.id });
+      return "focused";
+    }
+    let item = findTab(space, action);
+    if (item && isDead(item)) {
+      dispatch({ type: "item/close", itemId: item.id });
+      item = undefined;
+    }
+    let paneId: Id | undefined;
+    if (item) {
+      const before = new Set(layoutPanes(item.layout).map((pane) => pane.id));
+      dispatch({
+        type: "pane/split",
+        itemId: item.id,
+        paneId: item.focusedPaneId,
+        dir: "row",
+        side: "after",
+        url: action.url,
+      });
+      const after = spaceOf(space.id).items[item.id];
+      // A tab at its limit of panes takes no other: the page gets a tab of its own.
+      paneId = after && layoutPanes(after.layout).find((pane) => !before.has(pane.id))?.id;
+      if (paneId === undefined) item = undefined;
+    }
+    if (!item || paneId === undefined) {
+      const before = new Set(Object.keys(spaceOf(space.id).items));
+      dispatch({ type: "item/create", spaceId: space.id, url: action.url });
+      const created = Object.values(spaceOf(space.id).items).find((i) => !before.has(i.id));
+      if (!created) throw new Error(`The page of "${action.label}" could not be opened`);
+      item = created;
+      paneId = created.focusedPaneId;
+      tabs.set(key, item.id);
+      dispatch({ type: "item/rename", itemId: item.id, title: action.tab });
+    }
+    panes.set(key, paneId);
+    dispatch({ type: "pane/rename", itemId: item.id, paneId, name: action.label });
+    show(space.id, item.id, reveal);
+    return "started";
+  };
+
+  const open = async (space: Space, action: CommandAction, reveal: boolean): Promise<RunResult> => {
     const key = keyOf(space.id, action);
     const running = paneOf(key, action);
     if (running) {
@@ -336,7 +443,8 @@ export function createProjectActions(options: ProjectActionsOptions): ProjectAct
   const status = (spaceId: Id, action: ProjectAction): ActionStatus => {
     const key = keyOf(spaceId, action);
     if (!getWorkspace().spaces.some((s) => s.id === spaceId)) return "idle";
-    if (!paneOf(key, action)) {
+    if (isPageAction(action)) return pageOf(key, action) ? "running" : "idle";
+    if (!paneOf(key, withCommand(action))) {
       // The pane is gone, so a wait for its session to end is over.
       stopping.delete(key);
       return "idle";
@@ -346,14 +454,23 @@ export function createProjectActions(options: ProjectActionsOptions): ProjectAct
 
   const stopNow = async (spaceId: Id, action: ProjectAction): Promise<void> => {
     spaceOf(spaceId);
-    const found = paneOf(keyOf(spaceId, action), action);
+    const key = keyOf(spaceId, action);
+    if (isPageAction(action)) {
+      // A page has no session to end: its browser pane is closed.
+      const page = pageOf(key, action);
+      if (!page) return;
+      panes.delete(key);
+      dispatch({ type: "pane/close", itemId: page.item.id, paneId: page.pane.id });
+      return;
+    }
+    const found = paneOf(key, withCommand(action));
     if (found) await backend.kill(Number(found.session));
   };
 
   const stop = async (spaceId: Id, action: ProjectAction): Promise<void> => {
     const space = spaceOf(spaceId);
     if (status(spaceId, action) === "stopping") return;
-    if (action.stop !== undefined) {
+    if (action.stop !== undefined && !isPageAction(action)) {
       if (space.defaults.cwd === undefined) {
         throw new Error(`Space "${space.name}" has no folder to run the stop command in`);
       }
@@ -362,7 +479,7 @@ export function createProjectActions(options: ProjectActionsOptions): ProjectAct
       if (action.stopWaits === true) {
         // The command ended with code 0: the shell of the pane is left to end on its own. With no
         // live session left (it ended while the command ran) there is nothing to wait for.
-        if (paneOf(keyOf(spaceId, action), action)) {
+        if (paneOf(keyOf(spaceId, action), withCommand(action))) {
           stopping.add(keyOf(spaceId, action));
           for (const listener of [...exitListeners]) listener();
         }
@@ -382,7 +499,11 @@ export function createProjectActions(options: ProjectActionsOptions): ProjectAct
       if (inFlight) return inFlight;
       let started: Promise<RunResult>;
       try {
-        started = open(spaceOf(spaceId), action, runOptions?.reveal !== false);
+        const space = spaceOf(spaceId);
+        const reveal = runOptions?.reveal !== false;
+        started = isPageAction(action)
+          ? Promise.resolve(openPage(space, action, reveal))
+          : open(space, withCommand(action), reveal);
       } catch (error) {
         return Promise.reject(error instanceof Error ? error : new Error(String(error)));
       }
@@ -400,7 +521,7 @@ export function createProjectActions(options: ProjectActionsOptions): ProjectAct
     tabOf(spaceId, action) {
       const space = getWorkspace().spaces.find((s) => s.id === spaceId);
       if (!space) return undefined;
-      return paneOf(keyOf(spaceId, action), action)?.item.id ?? findTab(space, action)?.id;
+      return placeOf(keyOf(spaceId, action), action)?.item.id ?? findTab(space, action)?.id;
     },
 
     onExit(listener) {

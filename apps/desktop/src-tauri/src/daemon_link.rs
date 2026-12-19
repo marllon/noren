@@ -1464,8 +1464,10 @@ impl Launched {
     }
 }
 
-/// The `norend` Cargo builds for the tests of the workspace, next to the test executable's
-/// profile folder. Builds it when only this package was asked for.
+/// The `norend` Cargo builds for the tests of the workspace, in the profile folder (`target/debug`)
+/// that holds the test executable. Builds it when only this package was asked for. The test
+/// executable is at `target/<profile>/deps/` or, with the newer layout of Cargo's build folder,
+/// deeper under `target/<profile>/build/`, so every folder above it is looked in.
 #[cfg(test)]
 pub(crate) fn norend_binary() -> PathBuf {
     static BUILT: OnceLock<PathBuf> = OnceLock::new();
@@ -1480,20 +1482,23 @@ pub(crate) fn norend_binary() -> PathBuf {
                 "norend"
             };
             let exe = std::env::current_exe().expect("test executable");
-            // target/<profile>/deps/<test> -> target/<profile>/norend
-            let profile = exe.parent().and_then(Path::parent).expect("profile folder");
-            let path = profile.join(name);
-            if !path.is_file() {
-                let mut build = Command::new(env!("CARGO"));
-                build.args(["build", "-p", "norend"]);
-                if !cfg!(debug_assertions) {
-                    build.arg("--release");
-                }
-                let status = build.status().expect("run cargo to build norend");
-                assert!(status.success(), "cargo build -p norend failed");
+            let find = || {
+                exe.ancestors()
+                    .skip(1)
+                    .map(|folder| folder.join(name))
+                    .find(|path| path.is_file())
+            };
+            if let Some(path) = find() {
+                return path;
             }
-            assert!(path.is_file(), "no norend at {}", path.display());
-            path
+            let mut build = Command::new(env!("CARGO"));
+            build.args(["build", "-p", "norend"]);
+            if !cfg!(debug_assertions) {
+                build.arg("--release");
+            }
+            let status = build.status().expect("run cargo to build norend");
+            assert!(status.success(), "cargo build -p norend failed");
+            find().unwrap_or_else(|| panic!("no norend in a folder above {}", exe.display()))
         })
         .clone()
 }

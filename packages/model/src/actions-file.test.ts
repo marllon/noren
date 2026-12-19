@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS_FILE_PATH, parseActionsFile } from "./index";
+import { ACTIONS_FILE_PATH, isPageAction, parseActionsFile } from "./index";
 
 const file = (actions: unknown[]) => JSON.stringify({ actions });
 
@@ -87,6 +87,68 @@ describe("parseActionsFile", () => {
     expect(reasonOf("{}")).toContain("actions");
     expect(reasonOf('{"actions": {}}')).toContain("actions");
     expect(reasonOf(file(["dev"]))).toContain("actions[0]");
+  });
+
+  describe("an action that opens a page (url)", () => {
+    const docs = { id: "docs", label: "Docs", url: "https://example.com/docs#top", tab: "Docs" };
+
+    it("accepts a url instead of a command, keeping no command", () => {
+      const result = parseActionsFile(
+        file([loop, docs, { ...docs, id: "local", url: "http://127.0.0.1:8787/panel.html#main" }]),
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.actions[1]).toEqual(docs);
+      expect("command" in (result.actions[1] ?? {})).toBe(false);
+      expect(result.actions.map(isPageAction)).toEqual([false, true, true]);
+    });
+
+    it("accepts main on a page action", () => {
+      expect(parseActionsFile(file([{ ...docs, main: true }]))).toEqual({
+        ok: true,
+        actions: [{ ...docs, main: true }],
+      });
+    });
+
+    it("refuses an action with both a command and a url", () => {
+      const reason = reasonOf(file([{ ...docs, command: "pnpm dev" }]));
+      expect(reason).toContain("actions[0].url");
+      expect(reason).toContain("not both");
+    });
+
+    it("refuses an action with neither a command nor a url", () => {
+      const reason = reasonOf(file([{ id: "x", label: "X", tab: "x" }]));
+      expect(reason).toContain("actions[0].command");
+      expect(reason).toContain("a command or a url");
+    });
+
+    it.each([
+      "file:///C:/work/panel.html",
+      "javascript:alert(1)",
+      "http://tauri.localhost/",
+      "example.com",
+      "ftp://example.com/",
+    ])("refuses an address the browser pane may not show (%s)", (url) => {
+      expect(reasonOf(file([{ ...docs, url }]))).toContain("actions[0].url");
+    });
+
+    it.each([
+      ["url", 3],
+      ["url", ""],
+      ["url", "   "],
+    ])("refuses a %s that is not text (%j)", (field, value) => {
+      expect(reasonOf(file([{ ...docs, [field]: value }]))).toContain(`actions[0].${field}`);
+    });
+
+    it.each([
+      ["stop", "close it"],
+      ["stopWaits", true],
+      ["stopWaits", false],
+    ])("refuses %s on a page action", (field, value) => {
+      const reason = reasonOf(file([{ ...docs, [field]: value }]));
+      expect(reason).toContain(`actions[0].${field}`);
+      expect(reason).toContain("only for an action with a command");
+    });
   });
 
   it("returns a reason, and does not throw, for broken JSON", () => {

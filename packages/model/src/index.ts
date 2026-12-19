@@ -92,7 +92,7 @@ export type {
   WindowScheme,
 } from "./window-effect";
 export type { Action, ActionType, Placement, ReducerContext, SpaceItemsFate } from "./actions";
-export { ACTIONS_FILE_PATH, parseActionsFile } from "./actions-file";
+export { ACTIONS_FILE_PATH, isPageAction, parseActionsFile } from "./actions-file";
 export type { ParseActionsResult, ProjectAction } from "./actions-file";
 export { ACTIONS_POLL_MS, readActionsFileState, watchActionsFile } from "./actions-watcher";
 export type {

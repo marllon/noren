@@ -1,10 +1,12 @@
 // Which project actions the user already agreed to run: the first run of each action asks, and the
 // answer is remembered per space. What is remembered is the text that was confirmed, so a file that
-// changes the command (or the stop command) asks again.
+// changes the command (or the stop command) asks again. An action that opens a web page (`url`)
+// runs nothing on this computer, as a Ctrl+click on an address does not, so it never asks.
 //
 // Provisional storage: the browser's `localStorage` under `noren.ui.actionConsent`, until the
 // settings file gets a place for these preferences.
 
+import { isPageAction } from "@noren/model";
 import type { Id, ProjectAction } from "@noren/model";
 
 /** Key of the confirmed actions in the browser storage. */
@@ -18,7 +20,8 @@ export type ActionConsent = Record<Id, Record<string, string>>;
  * (it also runs, in a process with no tab, when the action is stopped).
  */
 export function consentText(action: ProjectAction): string {
-  return action.stop === undefined ? action.command : `${action.command}\n${action.stop}`;
+  const first = action.command ?? action.url ?? "";
+  return action.stop === undefined ? first : `${first}\n${action.stop}`;
 }
 
 /** Reads the saved consent. Anything missing or of the wrong shape is dropped, never thrown. */
@@ -43,8 +46,12 @@ export function parseConsent(raw: string | null): ActionConsent {
   return consent;
 }
 
-/** True when this exact text of the action was confirmed in this space. */
+/**
+ * True when this exact text of the action was confirmed in this space, and always for an action
+ * that opens a web page: it types no command, so there is nothing to confirm.
+ */
 export function isConfirmed(consent: ActionConsent, spaceId: Id, action: ProjectAction): boolean {
+  if (isPageAction(action)) return true;
   return consent[spaceId]?.[action.id] === consentText(action);
 }
 

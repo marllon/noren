@@ -468,6 +468,8 @@ export function arbAction(ws: Workspace): fc.Arbitrary<Action> {
           // Half the time a session a pane holds already, which the reducer must refuse.
           sessionId,
           liveKey: arbLiveKey,
+          // Sometimes a page, which makes the tab a browser pane (refused with a session).
+          url: arbBrowserUrl,
         },
         { requiredKeys: ["type"] },
       ),

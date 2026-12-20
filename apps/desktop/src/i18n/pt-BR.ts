@@ -29,6 +29,7 @@ export const ptBR: Dictionary = {
   "window.ownTerminalNth": "Terminal {n} de {total} da janela",
   "window.content": "Conteúdo",
   "window.newTab": "Nova aba",
+  "window.newTabProfile": "Nova aba com um perfil",
   "window.resizeSidebar": "Redimensionar a barra lateral",
 
   // The head and the search of the glass sidebar
@@ -156,6 +157,10 @@ export const ptBR: Dictionary = {
   "pane.close": "Fechar painel",
   "pane.nameField": "Nome do painel",
   "menu.renamePane": "Renomear painel",
+  "menu.reopenAs": "Abrir de novo como…",
+  "menu.reopenAsLabel": "Abrir o painel de novo como",
+  "profileMenu.default": "{name} (padrão)",
+  "profileMenu.none": "Nenhum perfil",
 
   // A pane that shows a web page
   "pane.browser": "página web",
@@ -919,6 +924,9 @@ export const ptBR: Dictionary = {
   "spaceDialog.emoji": "Emoji",
   "spaceDialog.emojiHint": "Opcional, substitui o ícone",
   "spaceDialog.cwd": "Pasta inicial",
+  "spaceDialog.profile": "Perfil das novas abas",
+  "spaceDialog.profileDefault": "Padrão do computador",
+  "spaceDialog.profileMissing": "{id} (não encontrado)",
   "spaceDialog.optional": "Opcional",
   "spaceDialog.env": "Variáveis de ambiente",
   "spaceDialog.envHint": "NOME=valor, uma por linha",

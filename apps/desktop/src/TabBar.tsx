@@ -30,6 +30,8 @@ interface TabBarProps {
   onCommitEdit(editing: Editing, value: string, restoreFocus: boolean): void;
   onCancelEdit(): void;
   onNewTab(): void;
+  /** The profiles to open a new tab with, at `point`: the arrow next to the new tab button, or its right click. */
+  onNewTabMenu?(point: MenuPoint): void;
   /** Try again on a tab whose connection to its shell failed: connect its sessions once more. */
   onRetryLink?(itemId: Id): void;
 }
@@ -53,6 +55,7 @@ export function TabBar({
   onCommitEdit,
   onCancelEdit,
   onNewTab,
+  onNewTabMenu,
   onRetryLink,
 }: TabBarProps) {
   const t = useT();
@@ -246,9 +249,31 @@ export function TabBar({
         aria-label={t("tabBar.newTab")}
         title={t("tabBar.newTab")}
         onClick={onNewTab}
+        onContextMenu={(event) => {
+          if (onNewTabMenu === undefined) return;
+          event.preventDefault();
+          onNewTabMenu(menuPoint(event));
+        }}
       >
         <Plus size={14} aria-hidden="true" />
       </button>
+      {onNewTabMenu !== undefined && (
+        <button
+          type="button"
+          className="bar-new bar-new-more"
+          data-nr-bar-control=""
+          data-nr-part="new-tab-profile"
+          aria-label={t("window.newTabProfile")}
+          aria-haspopup="menu"
+          title={t("window.newTabProfile")}
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            onNewTabMenu({ x: rect.left, y: rect.bottom });
+          }}
+        >
+          <ChevronDown size={12} aria-hidden="true" />
+        </button>
+      )}
     </nav>
   );
 }

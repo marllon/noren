@@ -384,6 +384,15 @@ Noren finds the shells of the machine by itself (PowerShell, Command Prompt, Git
 - The list follows the file like the other settings: add a profile by hand, save, and it is in the palette with no reload; take it out and it is gone. The default shell is always one of the machine's (the first profile of yours only when the machine has none).
 - An `id` that is one of the machine's shells (`pwsh`, `cmd`, `git-bash`, `wsl-Ubuntu`...) is refused when the profiles are loaded: the whole list is not applied, the profiles in force stay, and a notice in the corner says which profile and why. Pick another id.
 
+### Opening a tab with a profile
+
+Every profile, the machine's and yours, can start a tab or take the place of a pane:
+
+- **New tab with a profile.** The arrow next to **New tab** at the foot of the sidebar (and next to the **+** of the tab bar when the tabs are on top) lists the profiles, the default one marked; a right click on the button itself opens the same list. Picking one opens a new tab with that profile. The palette has the same thing as one **New _name_ tab** row per profile, and a profile kept in the Favorites bar opens it with a click.
+- **The profile of a space.** The space dialog (**New space**, and **Edit space…** in the menu of a space) has **Profile of new tabs**: the default of this computer, or one profile. A new tab of the space that names no profile (the **New tab** button, its shortcut) starts with it. A profile the space names that is no longer in the list stays chosen and is marked _not found_: a tab that starts with it fails with `unknown shell profile`, as any pane of a profile the backend does not know, until another profile is chosen.
+- **Open again as…** In the menu of a terminal pane (the right click in the terminal, the menu of its header, and the right click on its row in the sidebar), **Open again as…** lists the profiles; picking one puts a new pane of that profile in the place of this one, with its folder and its name, and ends the shell it had (the action `pane/reopen`). Its output is not kept.
+- A program that is not a shell works as a profile too: `"program": "C:\\Users\\you\\.local\\bin\\agent.exe"` opens a tab that runs that program, and the tab ends when it ends.
+
 ### A shell on another machine (kind `ssh`)
 
 A profile with `"kind": "ssh"` opens its shell in a `norend` on another machine, through the `ssh` of the system (see [DAEMON.md](DAEMON.md#ssh-profiles-in-the-app)). The shell lives there: when the connection drops, the tab reconnects by itself and the shell is where you left it.

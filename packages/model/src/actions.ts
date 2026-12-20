@@ -337,6 +337,13 @@ export type Action =
    * that has not exited or an unknown pane leave the workspace as it is.
    */
   | { type: "pane/restart"; itemId: Id; paneId: Id }
+  /**
+   * Puts a new terminal pane of `profileId` in the place of a terminal pane, running or not: a
+   * fresh id (so its view starts a new shell of that profile), the same folder and name. The shell
+   * the old pane had ends with it. It takes the focus, and the zoom when the old pane had it. A pane
+   * that is not a terminal, an unknown pane or a blank `profileId` leave the workspace as it is.
+   */
+  | { type: "pane/reopen"; itemId: Id; paneId: Id; profileId: string }
   /** Moves the pane, session included, to a new item right after the item it came from. */
   | { type: "pane/detach"; itemId: Id; paneId: Id }
   /**

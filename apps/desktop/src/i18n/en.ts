@@ -28,6 +28,7 @@ export const en = {
   "window.ownTerminalNth": "Window terminal {n} of {total}",
   "window.content": "Content",
   "window.newTab": "New tab",
+  "window.newTabProfile": "New tab with a profile",
   "window.resizeSidebar": "Resize sidebar",
 
   // The head and the search of the glass sidebar
@@ -153,6 +154,10 @@ export const en = {
   "pane.close": "Close pane",
   "pane.nameField": "Pane name",
   "menu.renamePane": "Rename pane",
+  "menu.reopenAs": "Open again as…",
+  "menu.reopenAsLabel": "Open the pane again as",
+  "profileMenu.default": "{name} (default)",
+  "profileMenu.none": "No profiles",
 
   // A pane that shows a web page
   "pane.browser": "web page",
@@ -905,6 +910,9 @@ export const en = {
   "spaceDialog.emoji": "Emoji",
   "spaceDialog.emojiHint": "Optional, replaces the icon",
   "spaceDialog.cwd": "Start folder",
+  "spaceDialog.profile": "Profile of new tabs",
+  "spaceDialog.profileDefault": "Default of this computer",
+  "spaceDialog.profileMissing": "{id} (not found)",
   "spaceDialog.optional": "Optional",
   "spaceDialog.env": "Environment variables",
   "spaceDialog.envHint": "NAME=value, one per line",

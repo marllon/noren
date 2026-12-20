@@ -181,6 +181,8 @@ interface PaneContextMenuProps extends OutputActions {
   onClose(): void;
   /** Rename pane: the name of the pane becomes a text field in its header; absent for a pane with no such field. */
   onRename?(): void;
+  /** Open again as: the profiles to put a new shell of in the place of this one; absent for a pane that is not a terminal. */
+  onReopenAs?(): void;
 }
 
 /** What the menu button of a pane header offers. */
@@ -190,6 +192,7 @@ export function PaneContextMenu({
   onSelect,
   onCopy,
   onRename,
+  onReopenAs,
 }: PaneContextMenuProps) {
   const t = useT();
   const entries: MenuEntry[] = [
@@ -219,6 +222,9 @@ export function PaneContextMenu({
           },
         ]
       : []),
+    ...(onReopenAs !== undefined
+      ? [{ label: t("menu.reopenAs"), separated: onRename === undefined, onSelect: onReopenAs }]
+      : []),
   ];
   return <ContextMenu label={t("menu.pane")} point={point} entries={entries} onClose={onClose} />;
 }
@@ -240,6 +246,8 @@ interface TerminalContextMenuProps {
   onZoom(): void;
   /** Rename pane: the name of the pane becomes a text field in its header. */
   onRename(): void;
+  /** Open again as: the profiles to put a new shell of in the place of this one. */
+  onReopenAs(): void;
 }
 
 /**
@@ -259,6 +267,7 @@ export function TerminalContextMenu({
   onClosePane,
   onZoom,
   onRename,
+  onReopenAs,
 }: TerminalContextMenuProps) {
   const t = useT();
   const entries: MenuEntry[] = [
@@ -291,6 +300,7 @@ export function TerminalContextMenu({
       onSelect: onZoom,
     },
     { label: t("menu.renamePane"), separated: true, onSelect: onRename },
+    { label: t("menu.reopenAs"), onSelect: onReopenAs },
   ];
   return (
     <ContextMenu label={t("menu.terminal")} point={point} entries={entries} onClose={onClose} />

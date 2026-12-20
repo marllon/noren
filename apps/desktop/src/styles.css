@@ -1213,6 +1213,37 @@ body {
   color: var(--nr-muted);
 }
 
+/*
+ * "New tab" and, over its end, the arrow that opens the list of profiles to start the tab with. The
+ * arrow takes no room from the button: it sits on top of its right end, where the button has nothing.
+ */
+.new-tab-row {
+  position: relative;
+}
+
+.new-tab-more {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  bottom: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--nr-radius) * 0.5);
+  background: transparent;
+  color: var(--nr-muted);
+  cursor: pointer;
+}
+
+.new-tab-more:hover {
+  background: color-mix(in srgb, var(--nr-text) 8%, transparent);
+  color: color-mix(in srgb, var(--nr-muted) 70%, var(--nr-text));
+}
+
 /* The column right of (or left of) the sidebar: the tab bar when the tabs are on top, then the terminal. */
 .main {
   display: flex;
@@ -2134,6 +2165,7 @@ body {
 
 .space-dialog input[type="text"],
 .space-dialog input:not([type]),
+.space-dialog select,
 .space-dialog textarea {
   padding: 5px 8px;
   border: 1px solid var(--nr-border);
@@ -4025,6 +4057,10 @@ ul.settings-models {
   flex: none;
   padding: 5px 7px;
   color: var(--nr-muted);
+}
+
+.bar-new-more {
+  padding-inline: 4px;
 }
 
 .app-body[data-nr-density="compact"] .tab-bar {
@@ -6143,6 +6179,25 @@ ul.settings-models {
 :root[data-nr-style="dense"] .app-body .sidebar-foot {
   flex: none;
   margin-bottom: auto;
+}
+
+/* The arrow of the profiles over the keycap, as in the glass style. */
+:root[data-nr-style="dense"] .app-body .new-tab-more {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 0;
+  opacity: 0;
+}
+
+:root[data-nr-style="dense"] .app-body .new-tab-row:hover .new-tab-more,
+:root[data-nr-style="dense"] .app-body .new-tab-more:focus-visible {
+  opacity: 1;
+}
+
+:root[data-nr-style="dense"] .app-body .new-tab-row:hover .keycap,
+:root[data-nr-style="dense"] .app-body .new-tab-row:has(.new-tab-more:focus-visible) .keycap {
+  visibility: hidden;
 }
 
 :root[data-nr-style="dense"] .app-body .new-tab {
@@ -9470,6 +9525,29 @@ ul.settings-models {
 :root[data-nr-style="glass"] .app-body .item-pane[aria-current="true"] {
   background: color-mix(in srgb, var(--nr-text) 10%, transparent);
   color: var(--nr-text);
+}
+
+/*
+ * The arrow of the profiles sits where the keycap is: it shows while the row is under the pointer or
+ * the arrow has the keyboard, and the keycap steps aside for it then.
+ */
+:root[data-nr-style="glass"] .app-body .new-tab-more {
+  opacity: 0;
+  color: var(--nr-side-muted);
+}
+
+:root[data-nr-style="glass"] .app-body .new-tab-row:hover .new-tab-more,
+:root[data-nr-style="glass"] .app-body .new-tab-more:focus-visible {
+  opacity: 1;
+}
+
+:root[data-nr-style="glass"] .app-body .new-tab-more:hover {
+  color: var(--nr-text);
+}
+
+:root[data-nr-style="glass"] .app-body .new-tab-row:hover .keycap,
+:root[data-nr-style="glass"] .app-body .new-tab-row:has(.new-tab-more:focus-visible) .keycap {
+  visibility: hidden;
 }
 
 /* New tab: a quiet row with a plus, and its keycap at the end. */

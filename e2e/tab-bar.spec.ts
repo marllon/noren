@@ -275,8 +275,13 @@ test("the keyboard reaches the bar: arrows move between tabs and group headers, 
   // Activating a tab sends the focus to its terminal, once the terminal is there; come back to the bar.
   await expect(terminalInput).toBeFocused();
   await barTab(page, "build").focus();
+  // The last control of the bar is the arrow that opens the profiles, right after New tab.
   await page.keyboard.press("End");
-  await expect(newTab(page)).toBeFocused();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Tab bar", exact: true })
+      .getByRole("button", { name: "New tab with a profile", exact: true }),
+  ).toBeFocused();
   await page.keyboard.press("Home");
   await expect(barTab(page, "notes")).toBeFocused();
   await page.keyboard.press("ArrowLeft");

@@ -215,7 +215,7 @@ test.describe("the menu of the terminal", () => {
     await page.keyboard.press("ArrowDown");
     await expect(entry(menu, "Split right")).toBeFocused();
     await page.keyboard.press("End");
-    await expect(entry(menu, "Rename pane")).toBeFocused();
+    await expect(entry(menu, "Open again as…")).toBeFocused();
     await expect(entry(menu, "Rename pane")).toBeEnabled();
     await expect(entry(menu, "Split right")).toBeEnabled();
     await expect(entry(menu, "Split down")).toBeEnabled();
